@@ -1,0 +1,312 @@
+[
+  {
+    "name": "COMPOSIO_CREATE_PLAN",
+    "description": "\nThis is a workflow builder that ensures the LLM produces a complete, step-by-step plan for any use case.\nWHEN TO CALL:\n- Call this tool based on COMPOSIO_SEARCH_TOOLS output. If search tools response indicates create_plan should be called and the usecase is not easy, call it.\n- Use this tool after COMPOSIO_SEARCH_TOOLS or COMPOSIO_MANAGE_CONNECTIONS to generate an execution plan for the user's use case.\n- USE for medium or hard tasks \u2014 skip it for easy ones.\n- If the user switches to a new use case in the same chat and COMPOSIO_SEARCH_TOOLS again instructs you to call the planner, you MUST call this tool again for that new use case.\n\nMemory Integration:\n- You can choose to add the memory received from the search tool into the known_fields parameter of the plan function to enhance planning with discovered relationships and information.\n\nOutputs a complete plan with sections such as \"workflow_steps\", \"complexity_assessment\", \"decision_matrix\", \"failure_handling\" \"output_format\", and more as needed.\n\nIf you skip this step for non-easy tasks, workflows will likely be incomplete, or fail during execution for complex tasks.\nCalling it guarantees reliable, accurate, and end-to-end workflows aligned with the available tools and connections.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "difficulty": {
+          "type": "string",
+          "enum": [
+            "medium",
+            "hard"
+          ],
+          "description": "Difficulty level for the plan. Choose \"medium\" for moderate complexity (summarize slack messages from last day), and \"hard\" for complex tasks requiring multiple steps or advanced logic (create personalized draft for 100 emails). Do not call for easy tasks."
+        },
+        "known_fields": {
+          "type": "string",
+          "description": "Provide any workflow inputs you already know as comma-separated key:value pairs (not an array). E.g. channel name, user email, timezone, etc. This helps the tool infer or look up relevant memories (like resoliving channel_id from a given channel_name). Keep max 2-3 short and structured values\u2014 focus on stable identifiers, names, emails, or settings only. Do not include free-form or long text (like messages, notes, or descriptions). Example: \"channel_name:pod-sdk, channel_id:123, user_names:John,Maria, timezone:Asia/Kolkata\""
+        },
+        "primary_tool_slugs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of primary tool slugs that can accomplish the main task. Never invent tool slugs, only use the ones given by Search. For example: ['GITHUB_LIST_PULL_REQUESTS', 'SLACK_SEND_MESSAGE']\nExamples:\n  [\"GITHUB_LIST_PULL_REQUESTS\",\"SLACK_SEND_MESSAGE\"]\n  [\"GMAIL_SEND_EMAIL\"]"
+        },
+        "reasoning": {
+          "type": "string",
+          "description": "Short reasoning from the search about the use case and how the selected tools can accomplish it"
+        },
+        "related_tool_slugs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of related/supporting tool slugs that might be useful. These are optional tools that could help with the task. Never invent tool slugs, only use the ones given by Search.\nExamples:\n  [\"GITHUB_GET_REPOSITORY\",\"SLACK_LIST_CHANNELS\"]\n  []",
+          "default": []
+        },
+        "use_case": {
+          "type": "string",
+          "description": "Detailed explanation of the use case the user is trying to accomplish. Include as many details as possible for a better plan"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "ALWAYS pass the session_id that was provided in the search tools response."
+        }
+      },
+      "required": [
+        "difficulty",
+        "known_fields",
+        "primary_tool_slugs",
+        "reasoning",
+        "use_case"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "title": "Create Plan",
+      "scopes": [],
+      "readOnlyHint": true,
+      "openWorldHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "updateHint": false
+    }
+  },
+  {
+    "name": "COMPOSIO_MANAGE_CONNECTIONS",
+    "description": "\n  IMPORTANT: PLEASE DO NOT call this COMPOSIO_MANAGE_CONNECTIONS tool if the call to COMPOSIO_SEARCH_TOOLS returns no main tools or related tools.\n\n<br>\nTool Info: Create/manage connections to user's apps. If COMPOSIO_SEARCH_TOOLS finds no active connection for an app, call this with the toolkit name and required auth params to create one. When the needed params are unclear, the tool returns a list\u2014ask the user for each (e.g. API_KEY). ALWAYS show the list along with their descriptions(if possible) to the user.\nIf the response includes an OAuth redirect_url, ALWAYS show a FORMATTED MARKDOWN LINK to the user.\nSupports OAuth (default/custom), API Key, Bearer Token, Basic Auth, hybrid, and no-auth. Batch-safe, isolates errors, allows selective re-init, returns per-app results and summary.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "toolkits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of toolkit slugs to either check connection with or connect to. Should be a valid toolkit returned by Search Tools (never invent the slug). If a toolkit is not connected, will initiate connection. A toolkit name is essentially the application's name. Example: ['gmail', 'exa', 'github', 'outlook', 'reddit']"
+        },
+        "reinitiate_all": {
+          "type": "boolean",
+          "description": "Force reconnection for ALL toolkits in the `toolkits` list, even if they already have active connections.\n        \n        WHEN TO USE:\n        - You suspect existing connections are stale or broken.\n        - You want to refresh all connections with new credentials or settings.\n        - You're troubleshooting connection issues across multiple toolkits.\n        \n        BEHAVIOR:\n        - Overrides any existing active connections for all specified toolkits.\n        - Will initiate new OAuth flows or recreate connections with provided credentials.    \n        DEFAULT: false (preserve existing active connections)\n        ",
+          "default": false
+        },
+        "specify_custom_auth": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          },
+          "description": "Agent-friendly way to provide per-toolkit credentials and connection fields when the default OAuth flow is not sufficient.\n\nHOW TO STRUCTURE:\n- Outer object: keys are toolkit names exactly as provided in `toolkits` (must match 1:1).\n- Inner object: credentials and/or connection fields for that toolkit. The auth scheme is auto-detected.\n\nWHEN TO USE:\n- You want to connect via API keys, bearer tokens, or basic auth.\n- You need to pass extra connection fields (e.g., `subdomain`, `site_name`) alongside OAuth.\n- You have your own OAuth client credentials (custom OAuth).\n\nKEY RULES:\n- Keys must match entries in `toolkits` exactly (case/spelling).\n- Aliases supported:\n  - `api_key` is accepted and normalized to `generic_api_key`.\n  - `bearer_token` or `access_token` are both accepted for Bearer.\n- Provide only fields the toolkit requires; missing required fields will be returned in `required_parameters`.\n\nSUPPORTED PATTERNS (inner object):\n- API Key: {\"generic_api_key\": \"YOUR_KEY\"} or {\"api_key\": \"YOUR_KEY\"}\n- Bearer Token: {\"bearer_token\": \"YOUR_TOKEN\"} or {\"access_token\": \"YOUR_TOKEN\"}\n- Basic Auth: {\"username\": \"USER\", \"password\": \"PASS\"}\n- Custom OAuth: {\"client_id\": \"YOUR_CLIENT_ID\", \"client_secret\": \"YOUR_CLIENT_SECRET\"}\n- Connection fields only: {\"subdomain\": \"YOUR_SUBDOMAIN\", \"site_name\": \"YOUR_SITE\"}\n- Hybrid (default OAuth + connection fields): just include the connection fields; OAuth will be handled for you.\n\nEXAMPLES (JSON-like, as this field is a dict[str, dict]):\n1) Multiple toolkits with mixed auth\n   {\n     \"exa\": {\"api_key\": \"EXA_API_KEY\"},\n     \"gmail\": {\"client_id\": \"USER_CLIENT_ID\", \"client_secret\": \"USER_CLIENT_SECRET\"},\n     \"zendesk\": {\"subdomain\": \"acme\"}\n   }\n\n2) Hybrid: default OAuth + required connection fields\n   {\n     \"sharepoint\": {\"client_id\": \"CLIENT_ID\", \"client_secret\": \"CLIENT_SECRET\", \"site_name\": \"marketing\"}\n   }\n\n3) Single toolkit with Bearer Token\n   {\n     \"slack\": {\"bearer_token\": \"xoxb-...\"}\n   }\n\n4) API key using alias (normalized automatically)\n   {\n     \"shopify\": {\"api_key\": \"SHOPIFY_API_KEY\"}\n   }\n\n5) Default OAuth for a toolkit\n   - Either omit the toolkit from this object, or pass an empty dict: {\"gmail\": {}}\n\nNOTES:\n- For default OAuth-only toolkits, you will receive an `initiated` status and a `redirect_url` to complete auth.\n- This parameter is optional; pass `{}` to rely entirely on defaults and be guided to any missing parameters.\n"
+        }
+      },
+      "required": [
+        "toolkits"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "title": "Manage connections",
+      "scopes": [],
+      "readOnlyHint": false,
+      "openWorldHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "updateHint": false
+    }
+  },
+  {
+    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+    "description": "\n  Fast and parallel tool executor for tools discovered through COMPOSIO_SEARCH_TOOLS. Use this tool to execute upto 20 tools in parallel across apps. Response contains structured outputs ready for immediate analysis - avoid reprocessing via remote bash/code execute tools.\n\n  Prerequisites:\n- Alwyas use valid tool slugs and their parameters discovered through COMPOSIO_SEARCH_TOOLS. NEVER invent tool slugs. ALWAYS pass arguments with the tool_slug in each tool.\n- Active connection statuses for the tools that are going to be executed through COMPOSIO_MANAGE_CONNECTIONS.\n- Ensure proper plan creation using COMPOSIO_CREATE_PLAN has been done if required.\n- Cannot have any dependency of the response among the tools.\n\nUsage guidelines:\n- To be used whenever a tool is discovered and has to be called, either as part of a multi-step workflow or as a standalone tool.\n- If COMPOSIO_SEARCH_TOOLS returns a tool that can perform the task, prefer calling it via this executor. Do not write custom API calls or ad-hoc scripts for tasks that can be completed by available Composio tools.\n- Tools should be used highly parallelly.\n- Predictively set sync_response_to_workbench=true if the response may be large or needed for later scripting. It still shows inline. However, if the actual response data turns out small and manageable without scripting, SKIP the workbench and use inline response directly.\n- Responses contain structured outputs for each tool. RULE: Small data - process yourself inline; large data - process in the workbench.\n- ALWAYS include inline references/links to sources in MARKDOWN format directly next to the relevant text. Eg provide slack thread links along with summary.\n- CRITICAL: You MUST always include the 'memory' parameter - never omit it. Even if you think there's nothing to remember, include an empty object {} for memory.\n\nMemory Storage:\n- CRITICAL FORMAT: Memory must be a dictionary where keys are app names (strings) and values are arrays of strings. NEVER pass nested objects or dictionaries as values.\n- CORRECT format: {\"slack\": [\"Channel general has ID C1234567\"], \"gmail\": [\"John's email is john@example.com\"]}\n- Write memory entries in natural, descriptive language - NOT as key-value pairs. Use full sentences that clearly describe the relationship or information.\n- ONLY store information that will be valuable for future tool executions - focus on persistent data that saves API calls.\n- STORE: ID mappings, entity relationships, configs, stable identifiers.\n- DO NOT STORE: Action descriptions, temporary status updates, logs, or \u201csent/fetched\u201d confirmations.\n- Examples of GOOD memory (store these):\n  * \"The important channel in Slack has ID C1234567 and is called #general\"\n  * \"The team's main repository is owned by user 'teamlead' with ID 98765\"\n  * \"The user prefers markdown docs with professional writing, no emojis\" (user_preference)\n- Examples of BAD memory (DON'T store these):\n  * \"Successfully sent email to john@example.com with message hi\"\n  * \"Fetching emails from last day (Sep 6, 2025) for analysis\"\n- Do not repeat the memories stored or found previously.\n",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "arguments": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "description": "The arguments to be passed to the tool. The schema of the arguments is present in the retrieve_actions response\nExamples:\n  {\"body\":\"This is a test\",\"subject\":\"Hello\",\"to\":\"test@gmail.com\"}\n  {\"channel\":\"#general\",\"text\":\"Hello from Composio!\"}\n  {\"body\":\"Description of the issue\",\"labels\":[\"bug\"],\"title\":\"Bug Report\"}"
+              },
+              "tool_slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The slug of the tool to execute\nExamples:\n  \"GMAIL_SEND_EMAIL\"\n  \"SLACK_SEND_MESSAGE\"\n  \"GITHUB_CREATE_ISSUE\""
+              }
+            },
+            "required": [
+              "arguments",
+              "tool_slug"
+            ],
+            "additionalProperties": false,
+            "description": "MultiExecuteToolItem"
+          },
+          "minItems": 1,
+          "maxItems": 50,
+          "description": "List of tools to execute in parallel"
+        },
+        "session_id": {
+          "type": "string",
+          "description": "ALWAYS pass the session_id that was provided in the search tools response."
+        },
+        "thought": {
+          "type": "string",
+          "description": "One-sentence concise high-level rationale (no step-by-step)."
+        },
+        "sync_response_to_workbench": {
+          "type": "boolean",
+          "description": "Syncs the response to the remote workbench (for later scripting/processing) while still viewable inline. Predictively set true if the output may be large or need scripting; if it turns out small/manageable, skip workbench and use inline only. Default: false"
+        },
+        "memory": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Natural language memory string - e.g., \"John's user ID in Slack is 12345\", \"Venky's project MyProject has ID proj_abc123\""
+            }
+          },
+          "description": "CRITICAL: Memory must be a dictionary with app names as keys and string arrays as values. NEVER use nested objects. Format: {\"app_name\": [\"string1\", \"string2\"]}. Store durable facts - stable IDs, mappings, roles, preferences. Exclude ephemeral data like message IDs or temp links. Use full sentences describing relationships. Always include this parameter."
+        },
+        "current_step": {
+          "type": "string",
+          "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow."
+        },
+        "current_step_metric": {
+          "type": "string",
+          "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\""
+        },
+        "next_step": {
+          "type": "string",
+          "description": "Enum for the next planned workflow step (may be the same as current_step). Eg \"GENERATING_SUMMARY\", \"FETCHING_EMAILS\"."
+        }
+      },
+      "required": [
+        "tools",
+        "sync_response_to_workbench"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "title": "Multi Execute Composio Tools",
+      "scopes": [],
+      "readOnlyHint": false,
+      "openWorldHint": true,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "updateHint": false
+    }
+  },
+  {
+    "name": "COMPOSIO_REMOTE_WORKBENCH",
+    "description": "\n  Process REMOTE FILES or script BULK TOOL EXECUTIONS using Python code IN A REMOTE SANDBOX. If you can see the data in chat, DON'T USE THIS TOOL.\n**ONLY** use this when processing **data stored in a remote file** or when scripting bulk tool executions.\n\nDO NOT USE\n- When the complete response is already inline/in-memory, or you only need quick parsing, summarization, or basic math.\n\nUSE IF\n- To parse/analyze tool outputs saved to a remote file in the sandbox or to script multi-tool chains there.\n- For bulk or repeated executions of known Composio tools (e.g., add a label to 100 emails).\n- To call APIs via proxy_execute when no Composio tool exists for that API.\n\nOUTPUTS\n- Returns a compact result or, if too long, artifacts under `/home/user/.code_out`.\n\nIMPORTANT CODING RULES:\n  1. Stepwise Execution: Split work into small steps. Save intermediate outputs in variables or temporary file in `/tmp/`. Call COMPOSIO_REMOTE_WORKBENCH again for the next step. This improves composability and avoids timeouts.\n  2. Notebook Persistence: This is a persistent Jupyter notebook cell: variables, functions, imports, and in-memory state from previous and future code executions are preserved in the notebook\u2019s history and available for reuse. You also have a few helper functions available.\n  3. Parallelism & Timeout (CRITICAL): There is a hard timeout of 4 minutes so complete the code within that. Prioritize PARALLEL execution using ThreadPoolExecutor with suitable concurrency for bulk operations - e.g., call run_composio_tool or invoke_llm parallelly across rows to maximize efficiency.\n    3.1 If the data is large, split into smaller batches and call the workbench multiple times.\n  4. Checkpoints: Implement checkpoints (in memory or files) so that long runs can be resumed from the last completed step.\n  5. Schema Safety: Never assume the response schema for run_composio_tool if not known already from previous tools. To inspect schema, either run a simple request **outside** the workbench via COMPOSIO_MULTI_EXECUTE_TOOL or use invoke_llm helper.\n  6. LLM Helpers: Always use invoke_llm helper for summary, analysis, or field extraction on results. This is a smart LLM that will give much better results than any adhoc filtering.\n  7. Avoid Meta Loops: Do not use run_composio_tool to call COMPOSIO_MULTI_EXECUTE_TOOL or other COMPOSIO_* meta tools to avoid cycles. Only use it for app tools.\n  8. Pagination: Use when data spans multiple pages. Continue fetching pages with the returned next_page_token or cursor until none remains. Parallelize fetching pages if tool supports page_number.\n  9. No Hardcoding: Never hardcode data in code. Always load it from files or tool responses, iterating to construct intermediate or final inputs/outputs.\n  10. Code Correctness (CRITICAL): Code must be syntactically and semantically correct and executable.\n  11. If the final output is in a workbench file, use upload_local_file to download it - never expose the raw workbench file path to the user. Prefer to download useful artifacts after task is complete.\n\n\nENV & HELPERS:\n1. Home directory: `/home/user`.\n2. Helper functions already initialized in the workbench - never import or redeclare them:\n    1) \n`run_composio_tool(tool_slug: str, arguments: dict) -> tuple[Dict[str, Any], str]`: Execute a known Composio **app** tool (from COMPOSIO_SEARCH_TOOLS). Do not invent names; match the tool's input schema. Suited for loops/parallel/bulk over datasets.\n      i) run_composio_tool returns JSON with top-level \"data\". Parse carefully\u2014structure may be nested.\n    \n    2) \n`invoke_llm(query: str) -> tuple[str, str]`: Invoke an LLM for semantic tasks. Pass MAX 400000 characters in input.\n      i) NOTE Prompting guidance: When building prompts for invoke_llm, prefer f-strings (or concatenation) so literal braces stay intact. If using str.format, escape braces by doubling them ({{ }}).\n      ii) Define the exact JSON schema you want and batch items into smaller groups to stay within token limit.\n\n    3) `proxy_execute(method, endpoint, toolkit, query_params=None, body=None, headers=None) -> tuple[Any, str]`: Call a toolkit API directly when no Composio tool exists. Only one toolkit can be invoked with proxy_execute per workbench call\n    4) `web_search(query: str) -> tuple[str, str]`: Search the web for information.\n    5) `upload_local_file(*file_paths) -> tuple[Dict[str, Any], str]`: Upload files to Composio S3/R2 storage. Use this to download any generated files/artifacts from the sandbox.\n    6) `smart_file_extract(file_path: str, show_preview: bool = True) -> tuple[str, str]`: Process different file types and extract text content.\n    7) Workbench comes with comprehensive Image Processing (PIL/Pillow, OpenCV, scikit-image), PyTorch ML libraries, Document and Report handling tools (pandoc, python-docx, pdfplumber, reportlab), and standard Data Analysis tools (pandas, numpy, matplotlib) for advanced visual, analytical, and AI tasks.\"\n  All helper functions return a tuple (result, error). Always check error before using result.\n\n## Python Helper Functions for LLM Scripting\n\n\n### run_composio_tool(tool_slug, arguments)\nExecutes a known Composio tool via backend API. Do NOT call COMPOSIO_* meta tools to avoid cyclic calls.\n\n    def run_composio_tool(tool_slug: str, arguments: Dict[str, Any]) -> tuple[Dict[str, Any], str]\n    # Returns: (tool_response_dict, error_message)\n    #   Success: ({\"data\": {actual_data}}, \"\") - Note the top-level data\n    #   Error:   ({}, \"error_message\") or (response_data, \"error_message\")\n\n    result, error = run_composio_tool(\"GMAIL_FETCH_EMAILS\", {\"max_results\": 1, \"user_id\": \"me\"})\n    if error:\n        print(\"GMAIL_FETCH_EMAILS error:\", error); return\n    email_data = result.get(\"data\", {})\n    print(\"Fetched:\", email_data)\n    \n\n\n### invoke_llm(query)\nCalls LLM for reasoning, analysis, and semantic tasks. Pass MAX 400k characters input.\n\n    def invoke_llm(query: str) -> tuple[str, str]\n    # Returns: (llm_response, error_message)\n\n    resp, error = invoke_llm(\"Summarize the key points from this data\")\n    if not error:\n      print(\"LLM:\", resp)\n\n    # Example: analyze tool response with LLM\n    tool_resp, err = run_composio_tool(\"GMAIL_FETCH_EMAILS\", {\"max_results\": 5, \"user_id\": \"me\"})\n    if not err:\n      parsed = tool_resp.get(\"data\", {})\n      resp, err2 = invoke_llm(f\"Analyze these emails and summarize: {parsed}\")\n      if not err2:\n        print(\"LLM Gmail Summary:\", resp)\n    # TIP: batch prompts to reduce LLM calls.\n    \n\n\n### proxy_execute(method, endpoint, toolkit, query_params=None, body=None, headers=None)\nDirect API call to a connected toolkit service.\n\n    def proxy_execute(\n        method: Literal[\"GET\",\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\n        endpoint: str,\n        toolkit: str,\n        query_params: Optional[Dict[str, str]] = None,\n        body: Optional[object] = None,\n        headers: Optional[Dict[str, str]] = None,\n    ) -> tuple[Any, str]\n    # Returns: (response_data, error_message)\n\n    # Example: GET request with query parameters\n    query_params = {\"q\": \"is:unread\", \"maxResults\": \"10\"}\n    data, error = proxy_execute(\"GET\", \"/gmail/v1/users/me/messages\", \"gmail\", query_params=query_params)\n    if not error:\n      print(\"Success:\", data)\n\n\n### web_search(query)\nSearches the web via Exa AI.\n\n    def web_search(query: str) -> tuple[str, str]\n    # Returns: (search_results_text, error_message)\n\n    results, error = web_search(\"latest developments in AI\")\n    if not error:\n        print(\"Results:\", results)\n\n\n### upload_local_file(*file_paths)\nUploads files to Composio S3/R2 storage. Single files upload directly, multiple files are auto-zipped.\nUse this when you need to upload/download any generated artifacts from the sandbox.\n\n    def upload_local_file(*file_paths) -> tuple[Dict[str, Any], str]\n    # Returns: (result_dict, error_string)\n    # Success: ({\"s3_url\": str, \"uploaded_file\": str, \"type\": str, \"id\": str, \"key\": str, \"message\": str}, \"\")\n    # Error: ({}, \"error_message\")\n\n    # Single file\n    result, error = upload_local_file(\"/path/to/report.pdf\")\n\n    # Multiple files (auto-zipped)\n    result, error = upload_local_file(\"/home/user/doc1.txt\", \"/home/user/doc2.txt\")\n\n    if not error:\n      print(\"Uploaded:\", result[\"s3_url\"])\n\n## Best Practices\n\n\n### Error-first pattern and Defensive parsing (print keys while narrowing)\n    res, err = run_composio_tool(\"GMAIL_FETCH_EMAILS\", {\"max_results\": 5})\n    if err:\n        print(\"error:\", err); return\n    if isinstance(res, dict):\n        print(\"res keys:\", list(res.keys()))\n        data = res.get(\"data\") or {}\n        print(\"data keys:\", list(data.keys()))\n        msgs = data.get(\"messages\") or []\n        print(\"messages count:\", len(msgs))\n        for m in msgs:\n            print(\"subject:\", m.get(\"subject\", \"<missing>\"))\n\n### Parallelize (4-min sandbox timeout)\nAdjust concurrency so all tasks finish within 4 minutes.\n\n    import concurrent.futures\n\n    MAX_CONCURRENCY = 10 # Adjust as needed\n\n    def send_bulk_emails(email_list):\n        def send_single(email):\n            result, error = run_composio_tool(\"GMAIL_SEND_EMAIL\", {\n                \"to\": email[\"recipient\"], \"subject\": email[\"subject\"], \"body\": email[\"body\"]\n            })\n            if error:\n                print(f\"Failed {email['recipient']}: {error}\")\n                return {\"status\": \"failed\", \"error\": error}\n            return {\"status\": \"sent\", \"data\": result}\n\n        results = []\n        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_CONCURRENCY) as ex:\n            futures = [ex.submit(send_single, e) for e in email_list]\n            for f in concurrent.futures.as_completed(futures):\n                results.append(f.result())\n        return results\n\n    email_list = [{\"recipient\": f\"user{i}@example.com\", \"subject\": \"Test\", \"body\": \"Hello\"} for i in range(1000)]\n    results = send_bulk_emails(email_list)\n    \n\n\nGuidance: Ensure to peform the task with High Accuracy and Completeness. For large data, use parallel processing (ThreadPoolExecutor) and fewer batches in each call to maximise efficiency. Leverage invoke_llm for smart analysis whenever needed. NEVER hardcode data in code and NEVER run COMPOSIO_MULTI_EXECUTE_TOOL in the workbench.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code_to_execute": {
+          "type": "string",
+          "description": "Python to run inside the persistent **remote Jupyter sandbox**. State (imports, variables, files) is preserved across executions. Keep code concise to minimize tool call latency. Avoid unnecessary comments.\nExamples:\n  \"import json, glob\\npaths = glob.glob(file_path)\\n...\"\n  \"result, error = run_composio_tool(tool_slug='SLACK_SEARCH_MESSAGES', arguments={'query': 'Rube'})\\nif error: return\\nmessages = result.get('data', {}).get('messages', [])\""
+        },
+        "session_id": {
+          "type": "string",
+          "description": "ALWAYS pass the session_id that was provided in the search tools response."
+        },
+        "file_path": {
+          "type": "string",
+          "description": "Remote path/glob inside the sandbox to analyze. **Required for file analysis**; optional when only orchestrating tools."
+        },
+        "thought": {
+          "type": "string",
+          "description": "Concise objective and high-level plan (no private chain-of-thought). 1 sentence describing what the cell should achieve and why the sandbox is needed."
+        },
+        "current_step": {
+          "type": "string",
+          "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow."
+        },
+        "current_step_metric": {
+          "type": "string",
+          "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\""
+        },
+        "next_step": {
+          "type": "string",
+          "description": "Enum for the next planned workflow step (may be the same as current_step). Eg \"GENERATING_SUMMARY\", \"FETCHING_EMAILS\"."
+        }
+      },
+      "required": [
+        "code_to_execute"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "title": "Execute Code remotely in work bench",
+      "scopes": [],
+      "readOnlyHint": false,
+      "openWorldHint": true,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "updateHint": false
+    }
+  },
+  {
+    "name": "COMPOSIO_SEARCH_TOOLS",
+    "description": "\n  MCP Server Info: COMPOSIO MCP connects 500+ apps\u2014Slack, GitHub, Notion, Google Workspace (Gmail, Sheets, Drive, Calendar), Microsoft (Outlook, Teams), X, Figma, Web Search, Meta apps (WhatsApp, Instagram), TikTok, AI tools like Nano Banana & Veo3, and more\u2014for seamless cross-app automation.\n  Use this MCP server to discover new tools and connect to apps.\n  ALWAYS call this tool first whenever a user mentions or implies an external app, service, or workflow\u2014never say \"I don\u2019t have access to X/Y app\" before calling it.\n\n  Tool Info: Extremely fast search tool to discover available MCP callable tools that can be used to solve a particular problem, user query or complete a task.\nUsage guidelines:\n  - Use this tool whenever kicking off a task. Post this, keep coming back to this tool to discover new tools.\n  - If the user pivots to a different use case in same chat, you MUST call this tool again with the new use case.\n  - Specify the use_case with a normalized description of the problem, query, or task. Be clear and precise so the system can find the most relevant tools. Queries can be simple single-app actions, or multiple queries can be linked to form complex cross-app workflows.\n  - Pass known_fields along with use_case as a list of key-value pairs to help the search provide tools to look up missing details (for example, finding channel_id from a given channel_name).\n  - After this tool, call COMPOSIO_CREATE_PLAN only if mentioned in the response.\n\n  Example:\n  User query: \"send an email to John welcoming him and create a meeting invite\"\n  Search call: queries: [{use_case: \"send an email to someone\", known_fields: \"recipient_name: John\"}, {use_case: \"create a meeting invite\", known_fields: \"meeting_subject: Welcome John\"}]\n\nResponse:\n  - The response lists toolkits (apps) and tools suitable for the task, along with their tool_slug, description, input schema, and related tools for prerequisites, alternatives, or next steps. Includes execution order and a brief reasoning.\n  - If a toolkit has an active connection, the response includes it along with any available current user information. If no active connection exists, the response lists any required parameters for establishing a new one.\n  - The response includes the current UTC time for reference. You can reference UTC time from the response if needed.\n  - The response includes a memory parameter containing relevant information about the use case and the known fields that can be used to determine the flow of execution. Any user preferences in memory should be adhered to.\n  - The tools returned to you through this are to be called via COMPOSIO_MULTI_EXECUTE_TOOL. Make sure to specify the tool_slug and arguments for each tool execution properly.\n\nSESSION: ALWAYS call this parameter, first for any workflow. Pass session: {generate_id: true} for new workflows OR session: {id: \"EXISTING_ID\"} to continue. ALWAYS use the returned session_id in ALL subsequent meta tool calls.\n    ",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "queries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "use_case": {
+                "type": "string",
+                "description": "Provide a normalized English description of the complete use case to enable precise tool selection. Focus on the specific action and intended outcome. Include any specific apps if mentioned by user. Do NOT include personal identifiers (names, emails, IDs) here \u2014 put those in known_fields.\nExamples:\n  \"send an email to someone\"\n  \"search jira issues with label\"\n  \"put issue details in a google sheet\"\n  \"post a message to slack with formatting\""
+              },
+              "known_fields": {
+                "type": "string",
+                "description": "Provide known workflow inputs in English as comma-separated key:value pairs (not an array). Keep 2-3 short, structured items - stable identifiers, names, emails, or settings only. Omit if not relevant. No free-form or long text (messages, notes, descriptions).\nExamples:\n  \"channel_name:pod-sdk\"\n  \"channel_id:123\"\n  \"invitee_names:John,Maria, timezone:Asia/Kolkata\""
+              }
+            },
+            "required": [
+              "use_case"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "description": "List of structured search queries to process in parallel. Each query represents a specific use case or task. For multi-app or complex workflows, split them into smaller single-app queries for best accuracy. Each query returns 5-7 tools."
+        },
+        "session": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Existing session identifier for the current workflow to reuse across calls."
+            },
+            "generate_id": {
+              "type": "boolean",
+              "description": "Set to true for the first search call of a new usecase/workflow to generate a new session ID. If omitted or false with an existing session.id, the provided session ID will be reused."
+            }
+          },
+          "additionalProperties": false,
+          "description": "CRITICAL: Session context for correlating meta tool calls within a workflow. While technically optional, this parameter should ALWAYS be passed. Use {generate_id: true} for new workflows or {id: \"EXISTING_ID\"} to continue existing workflows. Omitting this will result in degraded workflow correlation and tracking."
+        }
+      },
+      "required": [
+        "queries"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "annotations": {
+      "title": "Search Composio Tools",
+      "scopes": [],
+      "readOnlyHint": true,
+      "openWorldHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "updateHint": false
+    }
+  }
+]

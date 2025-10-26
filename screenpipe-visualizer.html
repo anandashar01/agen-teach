@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Screenpipe Visualizer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .status {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .status-item {
+            display: inline-block;
+            margin-right: 20px;
+            padding: 5px 10px;
+            background: #f0f0f0;
+            border-radius: 5px;
+        }
+
+        .status-item.active {
+            background: #4caf50;
+            color: white;
+        }
+
+        .timeline {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .event {
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 4px solid #667eea;
+            background: #f9f9f9;
+            border-radius: 5px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .event:hover {
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            background: #f5f5f5;
+        }
+
+        .event.ocr {
+            border-left-color: #4caf50;
+        }
+
+        .event.audio {
+            border-left-color: #ff9800;
+        }
+
+        .event.expanded {
+            background: white;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+        }
+
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .event-header-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .event-type {
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 3px;
+            background: #e0e0e0;
+        }
+
+        .event.ocr .event-type {
+            background: #4caf50;
+            color: white;
+        }
+
+        .event.audio .event-type {
+            background: #ff9800;
+            color: white;
+        }
+
+        .event-app {
+            color: #667eea;
+            font-weight: 500;
+        }
+
+        .event-content {
+            color: #333;
+            line-height: 1.5;
+            word-break: break-word;
+            position: relative;
+        }
+
+        .event-content.collapsed {
+            max-height: 3.5em;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .event-content.collapsed::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 1.5em;
+            background: linear-gradient(to bottom, transparent, #f9f9f9);
+        }
+
+        .event.expanded .event-content.collapsed::after {
+            background: linear-gradient(to bottom, transparent, white);
+        }
+
+        .event-content.expanded {
+            max-height: none;
+            white-space: pre-wrap;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 0.9em;
+            background: #f8f8f8;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+
+        .event-time {
+            font-size: 0.85em;
+            color: #999;
+        }
+
+        .expand-indicator {
+            font-size: 0.8em;
+            color: #667eea;
+            margin-left: 10px;
+        }
+
+        .event-meta {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #e0e0e0;
+            font-size: 0.85em;
+            color: #666;
+            display: none;
+        }
+
+        .event.expanded .event-meta {
+            display: block;
+        }
+
+        .controls {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 5px;
+            background: #667eea;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5a67d8;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .refresh-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #4caf50;
+            border-radius: 50%;
+            margin-left: 10px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+
+        .error {
+            background: #f44336;
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎬 Screenpipe Visualizer</h1>
+
+        <div class="status" id="status">
+            <span class="status-item" id="server-status">Server: Checking...</span>
+            <span class="status-item" id="audio-status">Audio: Unknown</span>
+            <span class="status-item" id="screen-status">Screen: Unknown</span>
+            <span class="status-item" id="last-update">Last Update: Never</span>
+        </div>
+
+        <div class="controls">
+            <button id="toggle-refresh">⏸️ Pause Updates</button>
+            <button id="clear-timeline">🗑️ Clear</button>
+            <button id="expand-all">➕ Expand All</button>
+            <button id="collapse-all">➖ Collapse All</button>
+            <label>
+                <input type="checkbox" id="show-ocr" checked> Show Screen (OCR)
+            </label>
+            <label>
+                <input type="checkbox" id="show-audio" checked> Show Audio
+            </label>
+            <label>
+                Limit: <input type="number" id="limit" value="20" min="1" max="100" style="width: 60px">
+            </label>
+            <span class="refresh-indicator" id="refresh-indicator"></span>
+        </div>
+
+        <div id="error" class="error" style="display: none;"></div>
+
+        <div class="timeline" id="timeline">
+            <div class="empty-state">Loading data from Screenpipe...</div>
+        </div>
+    </div>
+
+    <script>
+        let isRefreshing = true;
+        let refreshInterval;
+        const REFRESH_RATE = 2000; // 2 seconds
+        const API_URL = 'http://localhost:3030';
+
+        // Track seen events to highlight new ones
+        let seenEvents = new Set();
+
+        async function checkHealth() {
+            try {
+                const response = await fetch(`${API_URL}/health`);
+                const data = await response.json();
+
+                document.getElementById('server-status').className = 'status-item active';
+                document.getElementById('server-status').textContent = 'Server: Healthy';
+
+                document.getElementById('audio-status').className = data.audio_status === 'ok' ? 'status-item active' : 'status-item';
+                document.getElementById('audio-status').textContent = `Audio: ${data.audio_status}`;
+
+                document.getElementById('screen-status').className = data.frame_status === 'ok' ? 'status-item active' : 'status-item';
+                document.getElementById('screen-status').textContent = `Screen: ${data.frame_status}`;
+
+                return true;
+            } catch (error) {
+                document.getElementById('server-status').className = 'status-item';
+                document.getElementById('server-status').textContent = 'Server: Offline';
+                showError('Cannot connect to Screenpipe server. Make sure it\'s running on port 3030.');
+                return false;
+            }
+        }
+
+        async function fetchData() {
+            const limit = document.getElementById('limit').value;
+            const showOCR = document.getElementById('show-ocr').checked;
+            const showAudio = document.getElementById('show-audio').checked;
+
+            try {
+                const response = await fetch(`${API_URL}/search?limit=${limit}`);
+                const data = await response.json();
+
+                if (!data.data || data.data.length === 0) {
+                    document.getElementById('timeline').innerHTML = '<div class="empty-state">No data captured yet. Make sure Screenpipe has permissions for screen and microphone.</div>';
+                    return;
+                }
+
+                const timeline = document.getElementById('timeline');
+                timeline.innerHTML = '';
+
+                data.data.forEach(item => {
+                    const isOCR = item.content.text !== undefined;
+                    const isAudio = item.content.transcription !== undefined;
+
+                    if ((isOCR && !showOCR) || (isAudio && !showAudio)) {
+                        return;
+                    }
+
+                    const eventId = `${item.content.timestamp}-${item.content.app_name || item.content.device_name}`;
+                    const isNew = !seenEvents.has(eventId);
+                    seenEvents.add(eventId);
+
+                    const event = document.createElement('div');
+                    event.className = `event ${isOCR ? 'ocr' : 'audio'}`;
+                    event.dataset.eventId = eventId;
+                    if (isNew && isRefreshing) {
+                        event.style.animation = 'fadeIn 0.5s';
+                    }
+
+                    const timestamp = new Date(item.content.timestamp);
+                    const timeStr = timestamp.toLocaleTimeString();
+                    const dateStr = timestamp.toLocaleDateString();
+
+                    let fullContent = '';
+                    let displayContent = '';
+                    let needsExpansion = false;
+
+                    if (isOCR) {
+                        fullContent = item.content.text || '';
+                        displayContent = fullContent;
+
+                        // Check if content needs truncation
+                        const lines = fullContent.split('\n');
+                        if (lines.length > 3 || fullContent.length > 200) {
+                            needsExpansion = true;
+                            // Show first 3 lines or 200 chars
+                            if (lines.length > 3) {
+                                displayContent = lines.slice(0, 3).join('\n');
+                            } else {
+                                displayContent = fullContent.substring(0, 200);
+                            }
+                        }
+                    } else if (isAudio) {
+                        fullContent = item.content.transcription || '(No speech detected)';
+                        displayContent = fullContent;
+                        if (fullContent.length > 200) {
+                            needsExpansion = true;
+                            displayContent = fullContent.substring(0, 200);
+                        }
+                    }
+
+                    const expandIndicator = needsExpansion ? '<span class="expand-indicator">▼ Click to expand</span>' : '';
+
+                    event.innerHTML = `
+                        <div class="event-header">
+                            <div class="event-header-left">
+                                <span class="event-type">${isOCR ? '📺 SCREEN' : '🎤 AUDIO'}</span>
+                                <span class="event-app">${item.content.app_name || item.content.device_name || 'Unknown'}</span>
+                                ${expandIndicator}
+                            </div>
+                            <span class="event-time">${timeStr}</span>
+                        </div>
+                        <div class="event-content ${needsExpansion ? 'collapsed' : ''}" data-full-content="${escapeHtml(fullContent)}">${escapeHtml(displayContent)}</div>
+                        <div class="event-meta">
+                            <div><strong>Full Timestamp:</strong> ${dateStr} ${timeStr}</div>
+                            ${isOCR ? `
+                                <div><strong>Window:</strong> ${item.content.window_name || 'N/A'}</div>
+                                <div><strong>Character Count:</strong> ${fullContent.length}</div>
+                                <div><strong>Line Count:</strong> ${fullContent.split('\n').length}</div>
+                            ` : `
+                                <div><strong>Device:</strong> ${item.content.device_name}</div>
+                                <div><strong>Word Count:</strong> ${fullContent.split(' ').filter(w => w).length}</div>
+                            `}
+                        </div>
+                    `;
+
+                    // Add click handler for expansion
+                    event.addEventListener('click', function() {
+                        toggleEventExpansion(this);
+                    });
+
+                    timeline.appendChild(event);
+                });
+
+                document.getElementById('last-update').textContent = `Last Update: ${new Date().toLocaleTimeString()}`;
+                hideError();
+
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                showError('Error fetching data from Screenpipe');
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showError(message) {
+            const errorEl = document.getElementById('error');
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+
+        function toggleRefresh() {
+            isRefreshing = !isRefreshing;
+            const button = document.getElementById('toggle-refresh');
+            const indicator = document.getElementById('refresh-indicator');
+
+            if (isRefreshing) {
+                button.textContent = '⏸️ Pause Updates';
+                indicator.style.display = 'inline-block';
+                startRefreshing();
+            } else {
+                button.textContent = '▶️ Resume Updates';
+                indicator.style.display = 'none';
+                stopRefreshing();
+            }
+        }
+
+        function startRefreshing() {
+            if (refreshInterval) clearInterval(refreshInterval);
+            refreshInterval = setInterval(async () => {
+                const isHealthy = await checkHealth();
+                if (isHealthy) {
+                    await fetchData();
+                }
+            }, REFRESH_RATE);
+        }
+
+        function stopRefreshing() {
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+                refreshInterval = null;
+            }
+        }
+
+        function clearTimeline() {
+            document.getElementById('timeline').innerHTML = '<div class="empty-state">Timeline cleared. New data will appear here.</div>';
+            seenEvents.clear();
+        }
+
+        function toggleEventExpansion(eventElement) {
+            const isExpanded = eventElement.classList.contains('expanded');
+            const contentElement = eventElement.querySelector('.event-content');
+            const expandIndicator = eventElement.querySelector('.expand-indicator');
+
+            if (isExpanded) {
+                // Collapse
+                eventElement.classList.remove('expanded');
+                if (contentElement.classList.contains('collapsed')) {
+                    const displayContent = contentElement.textContent.split('\n').slice(0, 3).join('\n');
+                    contentElement.classList.remove('expanded');
+                    contentElement.classList.add('collapsed');
+                    if (expandIndicator) {
+                        expandIndicator.textContent = '▼ Click to expand';
+                    }
+                }
+            } else {
+                // Expand
+                eventElement.classList.add('expanded');
+                if (contentElement.classList.contains('collapsed')) {
+                    const fullContent = contentElement.dataset.fullContent;
+                    contentElement.textContent = fullContent;
+                    contentElement.classList.remove('collapsed');
+                    contentElement.classList.add('expanded');
+                    if (expandIndicator) {
+                        expandIndicator.textContent = '▲ Click to collapse';
+                    }
+                }
+            }
+        }
+
+        function expandAll() {
+            document.querySelectorAll('.event:not(.expanded)').forEach(event => {
+                if (event.querySelector('.event-content.collapsed')) {
+                    toggleEventExpansion(event);
+                }
+            });
+        }
+
+        function collapseAll() {
+            document.querySelectorAll('.event.expanded').forEach(event => {
+                toggleEventExpansion(event);
+            });
+        }
+
+        // Event listeners
+        document.getElementById('toggle-refresh').addEventListener('click', toggleRefresh);
+        document.getElementById('clear-timeline').addEventListener('click', clearTimeline);
+        document.getElementById('expand-all').addEventListener('click', expandAll);
+        document.getElementById('collapse-all').addEventListener('click', collapseAll);
+        document.getElementById('show-ocr').addEventListener('change', fetchData);
+        document.getElementById('show-audio').addEventListener('change', fetchData);
+        document.getElementById('limit').addEventListener('change', fetchData);
+
+        // Add fade in animation
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes fadeIn {
+                from { opacity: 0; transform: translateY(-10px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // Initial load
+        (async () => {
+            const isHealthy = await checkHealth();
+            if (isHealthy) {
+                await fetchData();
+                startRefreshing();
+            }
+        })();
+    </script>
+</body>
+</html>

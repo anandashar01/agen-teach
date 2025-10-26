@@ -1,0 +1,35 @@
+{
+  "name": "agen-teach",
+  "version": "0.1.0",
+  "description": "Agen-Teach: Teach agents workflows through voice and screen interaction",
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "dev": "bun run src/main.ts",
+    "demo": "bun run misc_do_not_read/realtime-demo-v1.ts",
+    "test:screenpipe": "bun run test-screenpipe-sdk.ts"
+  },
+  "dependencies": {
+    "node-record-lpcm16": "^1.0.1",
+    "openai": "^6.7.0",
+    "pixelmatch": "^7.1.0",
+    "screenshot-desktop": "^1.15.0",
+    "sharp": "^0.33.5",
+    "speaker": "^0.5.4",
+    "uuid": "^10.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pixelmatch": "^5.2.6",
+    "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.5.13",
+    "bun-types": "^1.1.38"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "trustedDependencies": [
+    "speaker"
+  ]
+}

@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+anthropic
+composio
+python-dotenv
+httpx
+pydantic
+aiohttp

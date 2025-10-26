@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "default",
+  "description": "Default permissions for the application",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-outer-size",
+    "core:window:allow-outer-position",
+    "shell:default",
+    "shell:allow-spawn",
+    "shell:allow-kill",
+    "shell:allow-execute",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "bun-start",
+          "cmd": "bun",
+          "args": true,
+          "sidecar": false
+        }
+      ]
+    },
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        {
+          "name": "bun-start",
+          "cmd": "bun",
+          "args": true,
+          "sidecar": false
+        },
+        {
+          "name": "pkill-bun",
+          "cmd": "pkill",
+          "args": true,
+          "sidecar": false
+        }
+      ]
+    },
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "pkill-bun",
+          "cmd": "pkill",
+          "args": true,
+          "sidecar": false
+        }
+      ]
+    }
+  ]
+}
